@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Roast My Idea</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --fire-a: #ff4500;
+      --fire-b: #ff8c00;
+      --fire-c: #ffd700;
+      --bg: #06060a;
+      --surface: rgba(255,255,255,0.045);
+      --border: rgba(255,255,255,0.07);
+      --text: #f0ede8;
+      --muted: rgba(240,237,232,0.38);
+    }
+
+    html, body { height: 100%; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Canvas ─────────────────────────────────────── */
+    #c {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+    }
+
+    /* ── App shell ──────────────────────────────────── */
+    .app {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .col {
+      width: 100%;
+      max-width: 700px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 0 1.5rem;
+    }
+
+    /* ── App bar ────────────────────────────────────── */
+    .bar {
+      pointer-events: all;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1.2rem 0 0.9rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: rgba(240,237,232,0.7);
+      letter-spacing: -0.01em;
+    }
+
+    .brand-ember {
+      font-size: 16px;
+      filter: drop-shadow(0 0 6px #ff6600cc);
+    }
+
+    .new-btn {
+      pointer-events: all;
+      font-family: inherit;
+      font-size: 0.72rem;
+      font-weight: 500;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 5px 13px;
+      cursor: pointer;
+      transition: color 0.15s, background 0.15s, border-color 0.15s;
+      display: none;
+    }
+
+    .new-btn.visible { display: block; }
+
+    .new-btn:hover {
+      color: rgba(240,237,232,0.8);
+      background: rgba(255,255,255,0.08);
+      border-color: rgba(255,255,255,0.14);
+    }
+
+    /* ── Scroll zone ────────────────────────────────── */
+    .zone {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    /* ── Hero ───────────────────────────────────────── */
+    .hero {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding-bottom: 2rem;
+      pointer-events: none;
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+
+    .hero.out {
+      opacity: 0;
+      transform: translateY(-28px) scale(0.97);
+      pointer-events: none;
+    }
+
+    .hero-glyph {
+      font-size: 58px;
+      margin-bottom: 1.25rem;
+      filter: drop-shadow(0 0 32px #ff6600bb);
+      animation: glyph-float 4s ease-in-out infinite;
+    }
+
+    @keyframes glyph-float {
+      0%,100% { transform: translateY(0); }
+      50%      { transform: translateY(-10px); }
+    }
+
+    .hero h1 {
+      font-size: clamp(2.4rem, 7vw, 4rem);
+      font-weight: 900;
+      letter-spacing: -0.045em;
+      line-height: 0.95;
+      background: linear-gradient(128deg, var(--fire-a) 0%, var(--fire-b) 48%, var(--fire-c) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 1rem;
+    }
+
+    .hero p {
+      font-size: 1rem;
+      color: var(--muted);
+      line-height: 1.65;
+      max-width: 340px;
+    }
+
+    /* ── Messages ───────────────────────────────────── */
+    .msgs {
+      position: absolute;
+      inset: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 1.1rem;
+      padding: 0.25rem 0 0.75rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.38s ease 0.15s;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255,255,255,0.07) transparent;
+    }
+
+    .msgs.in {
+      opacity: 1;
+      pointer-events: all;
+    }
+
+    .msgs::-webkit-scrollbar { width: 3px; }
+    .msgs::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.07); border-radius: 3px; }
+
+    /* ── Message rows ───────────────────────────────── */
+    .mrow {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      animation: row-in 0.3s cubic-bezier(0.34, 1.45, 0.64, 1);
+      pointer-events: all;
+    }
+
+    @keyframes row-in {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .mrow.user { flex-direction: row-reverse; }
+
+    .av {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      display: grid; place-items: center;
+      font-size: 13px;
+      flex-shrink: 0;
+      margin-top: 3px;
+    }
+
+    .mrow.ai   .av { background: linear-gradient(135deg, var(--fire-a), var(--fire-b)); box-shadow: 0 0 14px rgba(255,90,0,0.3); }
+    .mrow.user .av { background: linear-gradient(135deg, #4f46e5, #7c3aed); }
+
+    .mbody { flex: 1; max-width: 88%; }
+    .mrow.user .mbody { display: flex; justify-content: flex-end; }
+
+    .bubble {
+      display: inline-block;
+      padding: 0.78rem 1.05rem;
+      border-radius: 16px;
+      font-size: 0.875rem;
+      line-height: 1.65;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+
+    .mrow.user .bubble {
+      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+      max-width: 480px;
+    }
+
+    .mrow.ai .bubble {
+      background: rgba(255,255,255,0.053);
+      border: 1px solid rgba(255,255,255,0.07);
+      color: rgba(240,237,232,0.9);
+      border-bottom-left-radius: 4px;
+    }
+
+    /* ── Typing indicator ───────────────────────────── */
+    .typing {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+      padding: 0.9rem 1.05rem;
+    }
+
+    .typing span {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: rgba(255,140,0,0.55);
+      animation: tpulse 1.3s ease-in-out infinite;
+    }
+    .typing span:nth-child(2) { animation-delay: 0.18s; }
+    .typing span:nth-child(3) { animation-delay: 0.36s; }
+
+    @keyframes tpulse {
+      0%,80%,100% { transform: scale(1);   opacity: 0.45; }
+      40%          { transform: scale(1.5); opacity: 1; }
+    }
+
+    .typing-label {
+      font-size: 0.68rem;
+      color: rgba(255,140,0,0.6);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      font-weight: 500;
+    }
+
+    /* ── Input section ──────────────────────────────── */
+    .inp-section {
+      pointer-events: all;
+      flex-shrink: 0;
+      padding-bottom: 1.6rem;
+    }
+
+    /* Chips */
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 0.9rem;
+      transition: opacity 0.25s, max-height 0.35s ease;
+      max-height: 80px;
+      overflow: hidden;
+    }
+
+    .chips.gone {
+      opacity: 0;
+      max-height: 0;
+      margin-bottom: 0;
+      pointer-events: none;
+    }
+
+    .chip {
+      font-family: inherit;
+      padding: 6px 14px;
+      border-radius: 20px;
+      border: 1px solid rgba(255,255,255,0.09);
+      background: rgba(255,255,255,0.04);
+      color: rgba(240,237,232,0.48);
+      font-size: 0.73rem;
+      cursor: pointer;
+      transition: all 0.16s;
+    }
+
+    .chip:hover {
+      background: rgba(255,140,0,0.1);
+      color: rgba(240,237,232,0.88);
+      border-color: rgba(255,140,0,0.28);
+      transform: translateY(-1px);
+    }
+
+    /* Input bar */
+    .ibar {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 16px;
+      padding: 11px 11px 11px 16px;
+      transition: border-color 0.22s, box-shadow 0.22s;
+    }
+
+    .ibar:focus-within {
+      border-color: rgba(255,100,0,0.42);
+      box-shadow: 0 0 0 3px rgba(255,80,0,0.08), 0 8px 36px rgba(0,0,0,0.35);
+    }
+
+    textarea {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-size: 0.9rem;
+      font-family: inherit;
+      resize: none;
+      max-height: 130px;
+      line-height: 1.55;
+    }
+
+    textarea::placeholder { color: rgba(240,237,232,0.2); }
+
+    /* Send button */
+    .send {
+      flex-shrink: 0;
+      width: 38px; height: 38px;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+      background: linear-gradient(135deg, var(--fire-a), var(--fire-b));
+      display: grid; place-items: center;
+      transition: transform 0.13s, box-shadow 0.18s, opacity 0.18s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .send::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,0.18), transparent);
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+
+    .send:hover { transform: scale(1.07); box-shadow: 0 4px 22px rgba(255,100,0,0.5); }
+    .send:hover::before { opacity: 1; }
+    .send:active { transform: scale(0.91); }
+    .send:disabled { opacity: 0.28; cursor: not-allowed; transform: none; box-shadow: none; }
+
+    /* ── Canvas hint ────────────────────────────────── */
+    .hint {
+      position: fixed;
+      bottom: 1.25rem;
+      left: 1.4rem;
+      font-size: 0.62rem;
+      color: rgba(255,255,255,0.11);
+      z-index: 5;
+      pointer-events: none;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    /* ── Responsive ─────────────────────────────────── */
+    @media (max-width: 500px) {
+      .col { padding: 0 1rem; }
+      .hero h1 { font-size: 2.2rem; }
+      .hero p { font-size: 0.875rem; }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div class="app">
+  <div class="col">
+
+    <!-- App bar -->
+    <header class="bar">
+      <div class="brand">
+        <span class="brand-ember">🔥</span>
+        Roast My Idea
+      </div>
+      <button class="new-btn" id="new-btn" onclick="newChat()">New idea</button>
+    </header>
+
+    <!-- Scroll zone: hero or messages -->
+    <div class="zone">
+
+      <div class="hero" id="hero">
+        <div class="hero-glyph">🔥</div>
+        <h1>Roast My Idea</h1>
+        <p>No mercy. No sugar-coating.<br>Just brutal, honest feedback on your startup idea.</p>
+      </div>
+
+      <div class="msgs" id="msgs"></div>
+
+    </div>
+
+    <!-- Input section -->
+    <div class="inp-section">
+      <div class="chips" id="chips">
+        <button class="chip" onclick="chipSend(this)">Uber for dogs 🐕</button>
+        <button class="chip" onclick="chipSend(this)">AI for everything 🤖</button>
+        <button class="chip" onclick="chipSend(this)">Web3 social network</button>
+        <button class="chip" onclick="chipSend(this)">Another notes app 📝</button>
+        <button class="chip" onclick="chipSend(this)">NFT marketplace</button>
+      </div>
+
+      <div class="ibar">
+        <textarea
+          id="inp"
+          placeholder="Pitch your idea…"
+          rows="1"
+          onkeydown="onKey(event)"
+          oninput="grow(this)"
+        ></textarea>
+        <button class="send" id="send-btn" onclick="send()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+               stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="22" y1="2" x2="11" y2="13"/>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<p class="hint">Drag · Right-click tears</p>
+
+<script>
+/* ═══════════════════════════════════════════════════
+   CLOTH SIMULATION  —  fire-colored, tearable
+═══════════════════════════════════════════════════ */
+
+const cv  = document.getElementById('c');
+const ctx = cv.getContext('2d');
+
+// Config
+const COLS    = 50;
+const ROWS    = 28;
+const GAP     = 20;
+const GRAV    = 0.42;
+const FRIC    = 0.986;
+const TEAR    = 58;     // max link stretch before snap
+const ITERS   = 7;
+
+let W = 0, H = 0;
+let pts = [];
+let segs = [];
+
+const mouse = { x: 0, y: 0, px: 0, py: 0, down: false, btn: 0 };
+let dragged = null;
+
+// ── Particle ──────────────────────────────────
+function pt(x, y, pinned) {
+  return { x, y, ox: x, oy: y, pinned };
+}
+
+function stepPt(p) {
+  if (p.pinned) return;
+  const vx = (p.x - p.ox) * FRIC;
+  const vy = (p.y - p.oy) * FRIC;
+  p.ox = p.x;  p.oy = p.y;
+  p.x += vx;
+  p.y += vy + GRAV;
+  if (p.y > H + 100) { p.y = H + 100; p.oy = p.y; }
+  if (p.x < -80)     { p.x = -80;     p.ox = p.x; }
+  if (p.x > W + 80)  { p.x = W + 80;  p.ox = p.x; }
+}
+
+// ── Segment ───────────────────────────────────
+function seg(a, b) {
+  const dx = a.x - b.x, dy = a.y - b.y;
+  return { a, b, rest: Math.hypot(dx, dy), on: true };
+}
+
+function resolveSeg(s) {
+  if (!s.on) return;
+  const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y;
+  const d  = Math.hypot(dx, dy) || 1e-5;
+  if (d > TEAR) { s.on = false; return; }
+  const t = (d - s.rest) / d * 0.5;
+  const ox = dx * t, oy = dy * t;
+  if (!s.a.pinned) { s.a.x += ox; s.a.y += oy; }
+  if (!s.b.pinned) { s.b.x -= ox; s.b.y -= oy; }
+}
+
+// ── Build cloth ───────────────────────────────
+function buildCloth() {
+  pts  = [];
+  segs = [];
+  const sx = (W - (COLS - 1) * GAP) / 2;
+  const sy = 18;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      pts.push(pt(sx + c * GAP, sy + r * GAP, r === 0 && c % 4 === 0));
+    }
+  }
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const i = r * COLS + c;
+      if (c < COLS - 1) segs.push(seg(pts[i], pts[i + 1]));
+      if (r < ROWS - 1) segs.push(seg(pts[i], pts[i + COLS]));
+    }
+  }
+}
+
+function resize() {
+  W = cv.width  = window.innerWidth;
+  H = cv.height = window.innerHeight;
+  buildCloth();
+}
+
+// ── Nearest particle ──────────────────────────
+function nearest(x, y, r) {
+  let best = null, bd = r * r;
+  for (const p of pts) {
+    const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+
+// ── Tear region ───────────────────────────────
+function tearAt(x, y, r) {
+  const r2 = r * r;
+  for (const s of segs) {
+    if (!s.on) continue;
+    const mx = (s.a.x + s.b.x) * 0.5;
+    const my = (s.a.y + s.b.y) * 0.5;
+    if ((mx - x) ** 2 + (my - y) ** 2 < r2) s.on = false;
+  }
+}
+
+// ── Dramatic burst on send ─────────────────────
+function burstTear() {
+  const burst = [
+    [W * 0.25 + Math.random() * W * 0.5,  H * 0.2  + Math.random() * H * 0.5, 50],
+    [W * 0.15 + Math.random() * W * 0.7,  H * 0.15 + Math.random() * H * 0.6, 35],
+    [W * 0.3  + Math.random() * W * 0.4,  H * 0.3  + Math.random() * H * 0.4, 28],
+  ];
+  burst.forEach(([x, y, r], i) => setTimeout(() => tearAt(x, y, r), i * 55));
+}
+
+// ── Simulation step ───────────────────────────
+function step() {
+  if (mouse.down) {
+    if (mouse.btn === 2) {
+      tearAt(mouse.x, mouse.y, 30);
+    } else if (dragged) {
+      const dx = mouse.x - mouse.px;
+      const dy = mouse.y - mouse.py;
+      dragged.x  += dx;
+      dragged.y  += dy;
+      dragged.ox  = dragged.x - dx * 0.3;
+      dragged.oy  = dragged.y - dy * 0.3;
+    }
+  }
+  mouse.px = mouse.x;
+  mouse.py = mouse.y;
+  for (const p of pts) stepPt(p);
+  for (let i = 0; i < ITERS; i++) for (const s of segs) resolveSeg(s);
+}
+
+// ── Draw ──────────────────────────────────────
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.lineWidth = 0.85;
+  ctx.lineCap   = 'round';
+
+  for (const s of segs) {
+    if (!s.on) continue;
+    // Fire gradient: dark blood red (top) → ember orange (bottom)
+    const my = (s.a.y + s.b.y) * 0.5;
+    const ty = Math.max(0, Math.min(1, my / H));
+    const r  = Math.round(75  + 180 * Math.pow(ty, 0.6));
+    const g  = Math.round(0   + 95  * Math.pow(ty, 1.6));
+    const b  = 0;
+    const a  = (0.55 - ty * 0.28).toFixed(2);
+    ctx.strokeStyle = `rgba(${r},${g},${b},${a})`;
+    ctx.beginPath();
+    ctx.moveTo(s.a.x, s.a.y);
+    ctx.lineTo(s.b.x, s.b.y);
+    ctx.stroke();
+  }
+
+  // Pin dots
+  ctx.fillStyle = 'rgba(255,190,60,0.7)';
+  for (const p of pts) {
+    if (!p.pinned) continue;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function loop() { step(); draw(); requestAnimationFrame(loop); }
+
+// ── Mouse / touch events ──────────────────────
+function overPanel(x, y) {
+  // Block cloth interaction only when over the input bar
+  const bar = document.querySelector('.ibar');
+  if (!bar) return false;
+  const r = bar.getBoundingClientRect();
+  return x >= r.left - 10 && x <= r.right + 10 &&
+         y >= r.top  - 10 && y <= r.bottom + 10;
+}
+
+cv.addEventListener('mousedown', e => {
+  if (overPanel(e.clientX, e.clientY)) return;
+  mouse.down = true;
+  mouse.btn  = e.button;
+  mouse.x = mouse.px = e.clientX;
+  mouse.y = mouse.py = e.clientY;
+  if (e.button === 0) dragged = nearest(e.clientX, e.clientY, 20);
+});
+
+window.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+window.addEventListener('mouseup',   ()  => { mouse.down = false; dragged = null; });
+cv.addEventListener('contextmenu',   e   => e.preventDefault());
+window.addEventListener('resize', resize);
+
+cv.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1) return;
+  const t = e.touches[0];
+  if (overPanel(t.clientX, t.clientY)) return;
+  e.preventDefault();
+  mouse.down = true; mouse.btn = 0;
+  mouse.x = mouse.px = t.clientX;
+  mouse.y = mouse.py = t.clientY;
+  dragged = nearest(t.clientX, t.clientY, 28);
+}, { passive: false });
+
+cv.addEventListener('touchmove', e => {
+  if (e.touches.length !== 1) return;
+  e.preventDefault();
+  mouse.x = e.touches[0].clientX;
+  mouse.y = e.touches[0].clientY;
+}, { passive: false });
+
+cv.addEventListener('touchend', () => { mouse.down = false; dragged = null; });
+
+
+/* ═══════════════════════════════════════════════════
+   APP STATE
+═══════════════════════════════════════════════════ */
+
+let started = false;   // has the first message been sent?
+let loading = false;
+
+function startConversation() {
+  if (started) return;
+  started = true;
+  document.getElementById('hero').classList.add('out');
+  document.getElementById('msgs').classList.add('in');
+  document.getElementById('chips').classList.add('gone');
+  document.getElementById('new-btn').classList.add('visible');
+}
+
+function newChat() {
+  started = false;
+  loading = false;
+  document.getElementById('msgs').innerHTML = '';
+  document.getElementById('msgs').classList.remove('in');
+  document.getElementById('hero').classList.remove('out');
+  document.getElementById('chips').classList.remove('gone');
+  document.getElementById('new-btn').classList.remove('visible');
+  document.getElementById('send-btn').disabled = false;
+  // Rebuild cloth for fresh slate
+  buildCloth();
+}
+
+
+/* ═══════════════════════════════════════════════════
+   CHAT
+═══════════════════════════════════════════════════ */
+
+const API_URL    = 'https://agent-prod.studio.lyzr.ai/v3/inference/chat/';
+const API_KEY    = 'sk-default-2pHsQgpdBZox0HNE3NcIGgVb0UeXMjAg';
+const AGENT_ID   = '6a2afefee1f116a5fa39c43d';
+const USER_ID    = 'rida@lyzr.ai';
+const SESSION_ID = '6a2afefee1f116a5fa39c43d-eofb2n6h9zk';
+
+function grow(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 130) + 'px';
+}
+
+function onKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+}
+
+function scrollEnd() {
+  const m = document.getElementById('msgs');
+  // Smooth scroll if near bottom, instant otherwise
+  m.scrollTop = m.scrollHeight;
+}
+
+function addMsg(text, role) {
+  const msgs = document.getElementById('msgs');
+  const row  = document.createElement('div');
+  row.className = `mrow ${role}`;
+
+  const av  = document.createElement('div');
+  av.className = 'av';
+  av.textContent = role === 'user' ? '👤' : '🔥';
+
+  const body = document.createElement('div');
+  body.className = 'mbody';
+
+  const bub = document.createElement('div');
+  bub.className = 'bubble';
+  bub.textContent = text;
+
+  body.appendChild(bub);
+  row.appendChild(av);
+  row.appendChild(body);
+  msgs.appendChild(row);
+  scrollEnd();
+  return bub;
+}
+
+function showTyping() {
+  const msgs = document.getElementById('msgs');
+  const row  = document.createElement('div');
+  row.id = 'typing-row';
+  row.className = 'mrow ai';
+
+  const av = document.createElement('div');
+  av.className = 'av';
+  av.textContent = '🔥';
+
+  const body = document.createElement('div');
+  body.className = 'mbody';
+
+  const bub = document.createElement('div');
+  bub.className = 'bubble';
+
+  const dots  = document.createElement('div');
+  dots.className = 'typing';
+  dots.innerHTML = '<span></span><span></span><span></span>';
+
+  const label = document.createElement('div');
+  label.className = 'typing-label';
+  label.textContent = 'getting roasted';
+
+  bub.appendChild(dots);
+  bub.appendChild(label);
+  body.appendChild(bub);
+  row.appendChild(av);
+  row.appendChild(body);
+  msgs.appendChild(row);
+  scrollEnd();
+}
+
+function hideTyping() {
+  const el = document.getElementById('typing-row');
+  if (el) el.remove();
+}
+
+async function send(text) {
+  const el  = document.getElementById('inp');
+  const msg = text !== undefined ? text : el.value.trim();
+  if (!msg || loading) return;
+
+  loading = true;
+  document.getElementById('send-btn').disabled = true;
+
+  if (text === undefined) {
+    el.value = '';
+    el.style.height = 'auto';
+  }
+
+  startConversation();
+  burstTear();            // cloth tears when idea is submitted
+  addMsg(msg, 'user');
+  showTyping();
+
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': API_KEY },
+      body: JSON.stringify({
+        user_id: USER_ID, agent_id: AGENT_ID,
+        session_id: SESSION_ID, message: msg,
+      }),
+    });
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`${res.status}${body ? ': ' + body.slice(0, 120) : ''}`);
+    }
+
+    const data  = await res.json();
+    const reply =
+      data.response           ??
+      data.message            ??
+      data.output             ??
+      data?.data?.message     ??
+      (typeof data === 'string' ? data : JSON.stringify(data, null, 2));
+
+    hideTyping();
+    addMsg(reply, 'ai');
+
+    // Each AI response tears more cloth — progressive destruction
+    setTimeout(() => burstTear(), 200);
+
+  } catch (err) {
+    hideTyping();
+    addMsg('⚠️ ' + err.message, 'ai');
+    console.error('[Lyzr API]', err);
+  } finally {
+    loading = false;
+    document.getElementById('send-btn').disabled = false;
+    document.getElementById('inp').focus();
+  }
+}
+
+function chipSend(el) {
+  send(el.textContent.trim());
+}
+
+
+/* ═══════════════════════════════════════════════════
+   BOOT
+═══════════════════════════════════════════════════ */
+
+resize();
+loop();
+document.getElementById('inp').focus();
+</script>
+</body>
+</html>
